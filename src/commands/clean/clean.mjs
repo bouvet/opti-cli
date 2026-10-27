@@ -12,10 +12,19 @@ program
 	.description(
 		"Manually removes build output and restores packages and re-builds",
 	)
+	.option(
+		"--skip-build",
+		"Skip restoring packages and re-building after cleaning",
+	)
 	.prereq([checkIsDotnetProject])
-	.action(async () => {
+	.action(async (options) => {
 		await shell.run("rm -rf obj bin modules");
 		printer.success("Removed 'obj' 'bin' and 'modules' directories");
+
+		if (options.skipBuild) {
+			return;
+		}
+
 		await shell.run("dotnet clean");
 		printer.success("Cleaned build");
 		await shell.run("dotnet restore");
