@@ -10,7 +10,8 @@ declare global {
 		CONNECTION_STRING: string;
 		PROJECT_ROOT_PATH: string;
 		OPTI_FOLDER: string;
-		DEFAULT_PROFILE?: string;
+		WATCH_PROFILE?: string;
+		WATCH_HOT_RELOAD?: boolean;
 	}
 
 	namespace NodeJS {

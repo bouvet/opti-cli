@@ -44,6 +44,7 @@ export async function handleAppSettingsFilePathSelect() {
 			name: appsettingsPath.split("/").at(-1),
 			value: appsettingsPath,
 		})),
+		theme: { indexMode: "number" },
 	});
 
 	return selectedAppsettingsPath;

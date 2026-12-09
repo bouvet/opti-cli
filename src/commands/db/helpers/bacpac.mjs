@@ -105,6 +105,7 @@ async function handleBacpacFileSelect() {
 			name: filePath.split("/").at(-1),
 			value: filePath,
 		})),
+		theme: { indexMode: "number" },
 	});
 
 	return selectedBacpacFile;
