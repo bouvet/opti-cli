@@ -23,15 +23,17 @@ const baseCommand = program
 		"-p, --profile [profile]",
 		"Run this launch profile, or pick one when no name is given. Bypasses the saved profile without changing it",
 	)
-	.option("--hot-reload", "Enable hot reload for this run")
-	.option("--no-hot-reload", "Disable hot reload for this run")
 	.addOption(
 		new Option("-r --reset", "Clear the saved launch profile").conflicts([
 			"profile",
 		]),
 	)
-	.action(async (options) => {
-		const { profile, hotReload, reset } = options;
+	.argument(
+		"[dotnetArgs...]",
+		"additional arguments passed directly to dotnet watch",
+	)
+	.action(async (/** @type {string[]} */ dotnetArgs, options) => {
+		const { profile, reset } = options;
 
 		if (reset) {
 			const { WATCH_PROFILE, DEFAULT_PROFILE } = process.opti.env ?? {};
@@ -58,16 +60,23 @@ const baseCommand = program
 				: (profile !== true && getSavedProfile()) ||
 					(await selectProfile(launchSettingsPath));
 
-		const useHotReload = hotReload ?? getSavedHotReload();
+		const useHotReload =
+			dotnetArgs.includes("--hot-reload") ?? getSavedHotReload();
 
 		printer.group(
 			printer.env({
 				"Running profile": profileToRun,
 				"Hot reload": useHotReload ? "on" : "off",
+				...(dotnetArgs?.length ? { "Additional args": dotnetArgs } : {}),
 			}),
 		);
 
-		runProfile(profileToRun, getCmsRootPath(launchSettingsPath), useHotReload);
+		runProfile(
+			profileToRun,
+			getCmsRootPath(launchSettingsPath),
+			useHotReload,
+			dotnetArgs,
+		);
 	});
 
 export default baseCommand;
@@ -202,11 +211,12 @@ const getCmsRootPath = (path) =>
  * @param {string} cmsRootPath
  * @param {boolean} hotReload
  */
-const runProfile = (profile, cmsRootPath, hotReload) => {
+const runProfile = (profile, cmsRootPath, hotReload, dotnetArgs) => {
 	runShellCommand(`cd ${cmsRootPath} && dotnet`, [
 		"watch",
 		...(hotReload ? [] : ["--no-hot-reload"]),
 		`--launch-profile "${profile}"`,
+		dotnetArgs,
 	]);
 };
 
