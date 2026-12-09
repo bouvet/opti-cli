@@ -1,7 +1,6 @@
 "use command";
 
 import fs from "node:fs";
-import { select } from "@inquirer/prompts";
 import { Option } from "commander";
 import program from "#cli";
 import checkDotnetExists from "#core/prereq/checks/dotnet.mjs";
@@ -9,6 +8,7 @@ import { Printer } from "#core/printer.mjs";
 import { docker } from "#helpers/docker.mjs";
 import { searchFilesRecursive } from "#helpers/files.mjs";
 import { projectConfig } from "#helpers/project-config.mjs";
+import { Separator, select } from "#helpers/prompts.mjs";
 import { runShellCommand } from "#helpers/shell-command.mjs";
 
 export const printer = new Printer("watch");
@@ -108,11 +108,19 @@ export async function selectLaunchSettingsPath() {
 
 /**
  * Prompts for a profile in the given launch settings, or picks the only one.
+ * With allowNone, a "None" choice is added (resolving to null) and the prompt is always shown.
  * @param {string} launchSettingsPath
- * @param {string} [defaultProfile] preselected choice in the prompt
- * @returns {Promise<string>}
+ * @param {{ message?: string, defaultProfile?: string | null, allowNone?: boolean }} [options]
+ * @returns {Promise<string | null>}
  */
-export async function selectProfile(launchSettingsPath, defaultProfile) {
+export async function selectProfile(
+	launchSettingsPath,
+	{
+		message = "What profile do you want to run?",
+		defaultProfile,
+		allowNone = false,
+	} = {},
+) {
 	const profiles = await readProfiles(launchSettingsPath);
 
 	if (!profiles?.length) {
@@ -122,13 +130,26 @@ export async function selectProfile(launchSettingsPath, defaultProfile) {
 		quit(1);
 	}
 
-	if (profiles.length === 1) {
+	if (profiles.length === 1 && !allowNone) {
 		return profiles[0];
 	}
 
+	/** @type {Array<{ name: string, value: string | null } | Separator>} */
+	const choices = profiles.map((profile) => ({
+		name: profile,
+		value: profile,
+	}));
+
+	if (allowNone) {
+		choices.push(new Separator(), {
+			name: "None (pick a profile on each run)",
+			value: null,
+		});
+	}
+
 	return select({
-		message: "What profile do you want to run?",
-		choices: profiles.map((profile) => ({ name: profile, value: profile })),
+		message,
+		choices,
 		default: defaultProfile,
 	});
 }
@@ -155,12 +176,22 @@ export function getSavedProfile() {
 }
 
 /**
- * The saved hot reload setting. Hot reload is on unless explicitly turned off.
+ * The saved hot reload setting as stored: true, false, or null when not set.
+ * @returns {boolean | null}
+ */
+export function getSavedHotReloadSetting() {
+	const value = /** @type {unknown} */ (process.opti.env?.WATCH_HOT_RELOAD);
+	if (value === true || value === "true") return true;
+	if (value === false || value === "false") return false;
+	return null;
+}
+
+/**
+ * Whether to hot reload by default. Hot reload is on unless explicitly turned off.
  * @returns {boolean}
  */
 export function getSavedHotReload() {
-	const value = process.opti.env?.WATCH_HOT_RELOAD;
-	return value !== false && value !== "false";
+	return getSavedHotReloadSetting() !== false;
 }
 
 const getCmsRootPath = (path) =>
