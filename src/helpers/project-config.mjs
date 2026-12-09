@@ -51,8 +51,8 @@ export async function getProjectConfig() {
 }
 
 /**
- *
- * @param {Record<string, string>} projectConfig
+ * Sets values in the project config. A value of undefined removes the key.
+ * @param {Record<string, string | boolean | undefined>} projectConfig
  */
 async function setConfigValues(projectConfig) {
 	const config = await getProjectConfig();
@@ -62,7 +62,11 @@ async function setConfigValues(projectConfig) {
 	}
 
 	Object.entries(projectConfig).forEach(([k, v]) => {
-		config[k] = v;
+		if (v === undefined) {
+			delete config[k];
+		} else {
+			config[k] = v;
+		}
 	});
 
 	const projectInfo = findProjectConfigFile();

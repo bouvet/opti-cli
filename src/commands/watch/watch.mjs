@@ -11,134 +11,178 @@ import { searchFilesRecursive } from "#helpers/files.mjs";
 import { projectConfig } from "#helpers/project-config.mjs";
 import { runShellCommand } from "#helpers/shell-command.mjs";
 
-const printer = new Printer("watch");
+export const printer = new Printer("watch");
 
-program
+const launchSettingsFileName = "launchSettings.json";
+
+const baseCommand = program
 	.command("watch")
 	.description("Run dotnet watch with a specific profile from launchsettings")
 	.prereq([checkDotnetExists])
 	.option(
-		"-p --profile <profile>",
-		"Explicityly run this launch profile, bypassing profile/default selection prompts",
+		"-p, --profile [profile]",
+		"Run this launch profile, or pick one when no name is given. Bypasses the saved profile without changing it",
 	)
-	.option(
-		"-d --default",
-		"Prompt for a profile and save the selection as the new default for future runs",
-	)
+	.option("--hot-reload", "Enable hot reload for this run")
+	.option("--no-hot-reload", "Disable hot reload for this run")
 	.addOption(
-		new Option(
-			"-r --reset",
-			"Clear the saved default launch profile",
-		).conflicts(["profile", "default"]),
+		new Option("-r --reset", "Clear the saved launch profile").conflicts([
+			"profile",
+		]),
 	)
 	.action(async (options) => {
-		const { profile, default: defaultProfile, reset } = options;
+		const { profile, hotReload, reset } = options;
 
 		if (reset) {
-			if (!process.opti.env?.DEFAULT_PROFILE) {
-				printer.info("No default profile is set. Nothing to clear");
+			const { WATCH_PROFILE, DEFAULT_PROFILE } = process.opti.env ?? {};
+
+			if (!WATCH_PROFILE && !DEFAULT_PROFILE) {
+				printer.info("No launch profile is saved. Nothing to clear");
 				return;
 			}
 
-			await setDefaultProfile("");
-			printer.success("Default launch profile cleared!");
+			await projectConfig.setValues({
+				WATCH_PROFILE: undefined,
+				DEFAULT_PROFILE: undefined,
+			});
+			printer.success("Saved launch profile cleared!");
 			return;
 		}
 
 		await docker.ensureDbIsRunning();
 
-		// const currentDir = process.cwd();
-		const launchSettingsFileName = "launchSettings.json";
+		const launchSettingsPath = await selectLaunchSettingsPath();
+		const profileToRun =
+			typeof profile === "string"
+				? profile
+				: (profile !== true && getSavedProfile()) ||
+					(await selectProfile(launchSettingsPath));
 
-		// find launch settings
-		const files = searchFilesRecursive(
-			process.opti.env?.PROJECT_ROOT_PATH || process.cwd(),
-			launchSettingsFileName,
-			{
-				relativePath: true,
-			},
+		const useHotReload = hotReload ?? getSavedHotReload();
+
+		printer.group(
+			printer.env({
+				"Running profile": profileToRun,
+				"Hot reload": useHotReload ? "on" : "off",
+			}),
 		);
 
-		if (!files?.length) {
-			printer.error(`Could not find file with name ${launchSettingsFileName}`);
-			printer.help(
-				`Are you sure there is a file named ${launchSettingsFileName} in the current working directory?`,
-			);
-			quit(1);
-		}
-
-		let launchSettingsPath;
-
-		if (files.length === 1) {
-			launchSettingsPath = files[0];
-		}
-
-		if (files.length > 1) {
-			launchSettingsPath = await select({
-				message: "What launch setting do you want to use?",
-				choices: files.map((file) => ({
-					name: file,
-					value: file,
-				})),
-			});
-		}
-
-		let profileToRun;
-		const profiles = await readProfiles(launchSettingsPath);
-
-		if (profile) {
-			executeRunProfile(profile, launchSettingsPath);
-			return;
-		}
-
-		const existingDefaultProfile = process.opti.env.DEFAULT_PROFILE;
-		const runDefault = existingDefaultProfile && !defaultProfile;
-
-		if (runDefault) {
-			executeRunProfile(existingDefaultProfile, launchSettingsPath);
-			return;
-		}
-
-		if (!profiles) {
-			printer.error(
-				`Could not find any profiles to use with the launch setting ${launchSettingsPath}`,
-			);
-			return;
-		}
-
-		if (profiles.length === 1) {
-			profileToRun = profiles[0];
-		}
-
-		if (profiles.length > 1) {
-			profileToRun = await select({
-				message: "What profile do you want to run?",
-				choices: profiles.map((profile) => ({ name: profile, value: profile })),
-			});
-		}
-
-		if (defaultProfile) {
-			setDefaultProfile(profileToRun);
-		}
-
-		executeRunProfile(profileToRun, launchSettingsPath);
+		runProfile(profileToRun, getCmsRootPath(launchSettingsPath), useHotReload);
 	});
+
+export default baseCommand;
+
+/**
+ * Finds launchSettings.json files and prompts for one when there are several.
+ * @returns {Promise<string>}
+ */
+export async function selectLaunchSettingsPath() {
+	const files = searchFilesRecursive(
+		process.opti.env?.PROJECT_ROOT_PATH || process.cwd(),
+		launchSettingsFileName,
+		{
+			relativePath: true,
+		},
+	);
+
+	if (!files?.length) {
+		printer.error(`Could not find file with name ${launchSettingsFileName}`);
+		printer.help(
+			`Are you sure there is a file named ${launchSettingsFileName} in the current working directory?`,
+		);
+		quit(1);
+	}
+
+	if (files.length === 1) {
+		return files[0];
+	}
+
+	return select({
+		message: "What launch setting do you want to use?",
+		choices: files.map((file) => ({
+			name: file,
+			value: file,
+		})),
+	});
+}
+
+/**
+ * Prompts for a profile in the given launch settings, or picks the only one.
+ * @param {string} launchSettingsPath
+ * @param {string} [defaultProfile] preselected choice in the prompt
+ * @returns {Promise<string>}
+ */
+export async function selectProfile(launchSettingsPath, defaultProfile) {
+	const profiles = await readProfiles(launchSettingsPath);
+
+	if (!profiles?.length) {
+		printer.error(
+			`Could not find any profiles to use with the launch setting ${launchSettingsPath}`,
+		);
+		quit(1);
+	}
+
+	if (profiles.length === 1) {
+		return profiles[0];
+	}
+
+	return select({
+		message: "What profile do you want to run?",
+		choices: profiles.map((profile) => ({ name: profile, value: profile })),
+		default: defaultProfile,
+	});
+}
+
+/**
+ * The saved launch profile. Falls back to the deprecated DEFAULT_PROFILE key.
+ * @returns {string | undefined}
+ */
+export function getSavedProfile() {
+	const { WATCH_PROFILE, DEFAULT_PROFILE } = process.opti.env ?? {};
+
+	if (WATCH_PROFILE) {
+		return WATCH_PROFILE;
+	}
+
+	if (DEFAULT_PROFILE) {
+		printer.warning(
+			"DEFAULT_PROFILE is deprecated.",
+			"Run `opti watch config` to save it as WATCH_PROFILE.",
+		);
+	}
+
+	return DEFAULT_PROFILE;
+}
+
+/**
+ * The saved hot reload setting. Hot reload is on unless explicitly turned off.
+ * @returns {boolean}
+ */
+export function getSavedHotReload() {
+	const value = process.opti.env?.WATCH_HOT_RELOAD;
+	return value !== false && value !== "false";
+}
 
 const getCmsRootPath = (path) =>
 	path.split("/Properties/launchSettings")[0] || process.cwd();
 
-function executeRunProfile(profileToRun, launchSettingsPath) {
-	runProfile(profileToRun, getCmsRootPath(launchSettingsPath));
-	printer.group(printer.env({ "Running profile": profileToRun }));
-}
-
-const runProfile = (profile, cmsRootPath) => {
+/**
+ * @param {string} profile
+ * @param {string} cmsRootPath
+ * @param {boolean} hotReload
+ */
+const runProfile = (profile, cmsRootPath, hotReload) => {
 	runShellCommand(`cd ${cmsRootPath} && dotnet`, [
 		"watch",
+		...(hotReload ? [] : ["--no-hot-reload"]),
 		`--launch-profile "${profile}"`,
 	]);
 };
 
+/**
+ * @param {string} filePath
+ * @returns {Promise<string[]>}
+ */
 const readProfiles = async (filePath) => {
 	try {
 		const launchSettings = await new Promise((resolve) => {
@@ -169,7 +213,3 @@ const readProfiles = async (filePath) => {
 		quit(1);
 	}
 };
-
-async function setDefaultProfile(profile) {
-	await projectConfig.setValues({ DEFAULT_PROFILE: profile });
-}

@@ -82,12 +82,15 @@ $ opti db apply # re-apply connection string to appsettings
 ```
 
 ### Running app with different launch profiles
-If you have a lot of profiles in launchSettings.json, `opti watch` lets you pick between them. Use the `-d` flag to pin picked option as default to run in the future. Use the `-r` flag to reset the default.
+If you have a lot of profiles in launchSettings.json, `opti watch` lets you pick between them. Use `opti watch config` to save a profile and hot reload setting for future runs.
 ```bash
 $ opti watch
-$ opti watch --default # use selected profile as default
-$ opti watch --profile <profile> # use this profile bypassing the wizard and default
-$ opti watch --reset # resets the default launch profile 
+$ opti watch config # save the profile and hot reload setting to use by default
+$ opti watch --profile # pick a profile for this run, ignoring the saved one
+$ opti watch --profile <profile> # run this profile, ignoring the saved one
+$ opti watch --no-hot-reload # disable hot reload for this run
+$ opti watch --hot-reload # enable hot reload for this run
+$ opti watch --reset # clear the saved launch profile
 ```
 
 ### Completely clean project build
