@@ -1,5 +1,5 @@
+import { select } from "@inquirer/prompts";
 import { searchFilesRecursive } from "#helpers/files.mjs";
-import { select } from "#helpers/prompts.mjs";
 import { printer } from "../db.mjs";
 
 export const appsettings = {
@@ -44,6 +44,7 @@ export async function handleAppSettingsFilePathSelect() {
 			name: appsettingsPath.split("/").at(-1),
 			value: appsettingsPath,
 		})),
+		theme: { indexMode: "number" },
 	});
 
 	return selectedAppsettingsPath;

@@ -12,8 +12,6 @@ declare global {
 		OPTI_FOLDER: string;
 		WATCH_PROFILE?: string;
 		WATCH_HOT_RELOAD?: boolean;
-		/** @deprecated use WATCH_PROFILE */
-		DEFAULT_PROFILE?: string;
 	}
 
 	namespace NodeJS {

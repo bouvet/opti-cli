@@ -1,6 +1,5 @@
-import { confirm } from "@inquirer/prompts";
+import { confirm, select } from "@inquirer/prompts";
 import { searchFilesRecursive } from "#helpers/files.mjs";
-import { select } from "#helpers/prompts.mjs";
 import { runShellCommand } from "../../../helpers/shell-command.mjs";
 import { printer } from "../db.mjs";
 import {
@@ -105,6 +104,7 @@ async function handleBacpacFileSelect() {
 			name: filePath.split("/").at(-1),
 			value: filePath,
 		})),
+		theme: { indexMode: "number" },
 	});
 
 	return selectedBacpacFile;

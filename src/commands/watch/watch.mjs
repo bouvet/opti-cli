@@ -1,6 +1,7 @@
 "use command";
 
 import fs from "node:fs";
+import { Separator, select } from "@inquirer/prompts";
 import { Option } from "commander";
 import program from "#cli";
 import checkDotnetExists from "#core/prereq/checks/dotnet.mjs";
@@ -8,7 +9,6 @@ import { Printer } from "#core/printer.mjs";
 import { docker } from "#helpers/docker.mjs";
 import { searchFilesRecursive } from "#helpers/files.mjs";
 import { projectConfig } from "#helpers/project-config.mjs";
-import { Separator, select } from "#helpers/prompts.mjs";
 import { runShellCommand } from "#helpers/shell-command.mjs";
 
 export const printer = new Printer("watch");
@@ -36,17 +36,12 @@ const baseCommand = program
 		const { profile, reset } = options;
 
 		if (reset) {
-			const { WATCH_PROFILE, DEFAULT_PROFILE } = process.opti.env ?? {};
-
-			if (!WATCH_PROFILE && !DEFAULT_PROFILE) {
+			if (!process.opti.env?.WATCH_PROFILE) {
 				printer.info("No launch profile is saved. Nothing to clear");
 				return;
 			}
 
-			await projectConfig.setValues({
-				WATCH_PROFILE: undefined,
-				DEFAULT_PROFILE: undefined,
-			});
+			await projectConfig.setValues({ WATCH_PROFILE: undefined });
 			printer.success("Saved launch profile cleared!");
 			return;
 		}
@@ -57,17 +52,19 @@ const baseCommand = program
 		const profileToRun =
 			typeof profile === "string"
 				? profile
-				: (profile !== true && getSavedProfile()) ||
+				: (profile !== true && process.opti.env?.WATCH_PROFILE) ||
 					(await selectProfile(launchSettingsPath));
 
 		const useHotReload =
-			dotnetArgs.includes("--hot-reload") ?? getSavedHotReload();
+			!dotnetArgs.includes("--no-hot-reload") && getSavedHotReload();
 
 		printer.group(
 			printer.env({
 				"Running profile": profileToRun,
 				"Hot reload": useHotReload ? "on" : "off",
-				...(dotnetArgs?.length ? { "Additional args": dotnetArgs } : {}),
+				...(dotnetArgs?.length
+					? { "Additional args": dotnetArgs.join(" ") }
+					: {}),
 			}),
 		);
 
@@ -112,6 +109,7 @@ export async function selectLaunchSettingsPath() {
 			name: file,
 			value: file,
 		})),
+		theme: { indexMode: "number" },
 	});
 }
 
@@ -160,47 +158,17 @@ export async function selectProfile(
 		message,
 		choices,
 		default: defaultProfile,
+		theme: { indexMode: "number" },
 	});
 }
 
 /**
- * The saved launch profile. Falls back to the deprecated DEFAULT_PROFILE key.
- * @returns {string | undefined}
- */
-export function getSavedProfile() {
-	const { WATCH_PROFILE, DEFAULT_PROFILE } = process.opti.env ?? {};
-
-	if (WATCH_PROFILE) {
-		return WATCH_PROFILE;
-	}
-
-	if (DEFAULT_PROFILE) {
-		printer.warning(
-			"DEFAULT_PROFILE is deprecated.",
-			"Run `opti watch config` to save it as WATCH_PROFILE.",
-		);
-	}
-
-	return DEFAULT_PROFILE;
-}
-
-/**
- * The saved hot reload setting as stored: true, false, or null when not set.
- * @returns {boolean | null}
- */
-export function getSavedHotReloadSetting() {
-	const value = /** @type {unknown} */ (process.opti.env?.WATCH_HOT_RELOAD);
-	if (value === true || value === "true") return true;
-	if (value === false || value === "false") return false;
-	return null;
-}
-
-/**
- * Whether to hot reload by default. Hot reload is on unless explicitly turned off.
+ * Whether to hot reload. Hot reload is on unless explicitly turned off.
  * @returns {boolean}
  */
 export function getSavedHotReload() {
-	return getSavedHotReloadSetting() !== false;
+	const value = /** @type {unknown} */ (process.opti.env?.WATCH_HOT_RELOAD);
+	return value !== false && value !== "false";
 }
 
 const getCmsRootPath = (path) =>
@@ -210,13 +178,16 @@ const getCmsRootPath = (path) =>
  * @param {string} profile
  * @param {string} cmsRootPath
  * @param {boolean} hotReload
+ * @param {string[]} dotnetArgs
  */
 const runProfile = (profile, cmsRootPath, hotReload, dotnetArgs) => {
+	const addNoHotReload = !hotReload && !dotnetArgs.includes("--no-hot-reload");
+
 	runShellCommand(`cd ${cmsRootPath} && dotnet`, [
 		"watch",
-		...(hotReload ? [] : ["--no-hot-reload"]),
+		...(addNoHotReload ? ["--no-hot-reload"] : []),
 		`--launch-profile "${profile}"`,
-		dotnetArgs,
+		...dotnetArgs,
 	]);
 };
 

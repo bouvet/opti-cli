@@ -88,8 +88,8 @@ $ opti watch
 $ opti watch config # save the profile and hot reload setting to use by default
 $ opti watch --profile # pick a profile for this run, ignoring the saved one
 $ opti watch --profile <profile> # run this profile, ignoring the saved one
-$ opti watch --no-hot-reload # disable hot reload for this run
-$ opti watch --hot-reload # enable hot reload for this run
+$ opti watch -- --no-hot-reload # disable hot reload for this run
+$ opti watch -- <dotnet watch args> # pass extra arguments to dotnet watch
 $ opti watch --reset # clear the saved launch profile
 ```
 
