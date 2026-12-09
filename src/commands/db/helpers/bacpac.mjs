@@ -36,6 +36,7 @@ async function importBacpac(azuresqlContainerName) {
 
 		if (!isRunning) {
 			await runShellCommand("opti db up");
+			printer.info("Starting import, waiting for DB warmup...");
 			await waitForContainerLogString(
 				azuresqlContainerName,
 				"Service Broker manager has started.",

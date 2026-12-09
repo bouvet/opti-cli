@@ -7,7 +7,7 @@ import { runShellCommand } from "#helpers/shell-command.mjs";
 export async function waitForContainerLogString(
 	containerName,
 	searchString,
-	timeoutInSeconds = 30,
+	timeoutInSeconds = 60,
 	printer = new Printer("Docker"),
 ) {
 	const _timeout = setTimeout(() => {
