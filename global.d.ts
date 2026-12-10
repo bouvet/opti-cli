@@ -11,7 +11,8 @@ declare global {
 		PROJECT_ROOT_PATH: string;
 		OPTI_FOLDER: string;
 		WATCH_PROFILE?: string;
-		WATCH_HOT_RELOAD?: boolean;
+		/** Empty string means unset, which falls back to hot reload on */
+		WATCH_HOT_RELOAD?: boolean | "";
 	}
 
 	namespace NodeJS {

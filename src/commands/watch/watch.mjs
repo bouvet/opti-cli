@@ -41,7 +41,7 @@ const baseCommand = program
 				return;
 			}
 
-			await projectConfig.setValues({ WATCH_PROFILE: undefined });
+			await projectConfig.setValues({ WATCH_PROFILE: "" });
 			printer.success("Saved launch profile cleared!");
 			return;
 		}
